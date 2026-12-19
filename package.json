@@ -1,0 +1,23 @@
+{
+  "name": "rightcast",
+  "productName": "Rightcast",
+  "version": "1.0.0",
+  "description": "Modern, minimal desktop widgets for Windows",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "icons": "node scripts/icon.mjs",
+    "setup": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1"
+  },
+  "dependencies": {
+    "koffi": "3.5.1"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "electron": "45.8.2"
+  }
+}
