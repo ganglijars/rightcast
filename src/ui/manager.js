@@ -10,7 +10,7 @@ const root = document.querySelector('.manager');
 const side = document.querySelector('.side');
 const main = document.querySelector('.main');
 
-const PAGES = { widgets: ['Widgets', 'grid'], layouts: ['Layouts', 'layers'], settings: ['Settings', 'sliders'] };
+const PAGES = { widgets: ['Widgets', 'grid'], layouts: ['Layouts', 'layers'], email: ['Email', 'mail'], settings: ['Settings', 'sliders'] };
 const data = {};
 let state, page = 'widgets', previews = [], shown = '', query = '';
 
@@ -74,6 +74,60 @@ function layoutsPage() {
   ].filter(Boolean);
 }
 
+const MAIL = {
+  google: { name: 'Google', address: 'you@gmail.com', steps: ['Turn on 2-Step Verification for your Google account, if it is off.', 'Open Google’s app passwords page and create one named Rightcast.', 'Copy the 16 letters here.'], open: 'Open app passwords' },
+  icloud: { name: 'iCloud', address: 'you@icloud.com', steps: ['Open your Apple account page and go to Sign-In and Security.', 'Choose App-Specific Passwords and create one named Rightcast.', 'Copy it here. Use your iCloud Mail address, not another Apple sign-in address.'], open: 'Open Apple account' },
+};
+const MAIL_ERRORS = {
+  email: 'That does not look like an email address.',
+  password: 'Enter the app password.',
+  auth: 'The address or app password was not accepted. Your normal password does not work here, it has to be an app password.',
+  network: 'Could not reach the mail server. Check your connection and try again.',
+};
+const draft = { provider: 'google', email: '' }; // Kept while this window is open. Never the password.
+
+function emailPage() {
+  const form = el('form', { class: 'account-form' });
+  function draw() {
+    const m = MAIL[draft.provider];
+    const email = el('input', { type: 'text', inputmode: 'email', class: 'input', placeholder: m.address, 'aria-label': 'Email address', autocomplete: 'off', value: draft.email, oninput: () => { draft.email = email.value; } });
+    const password = el('input', { type: 'password', class: 'input', placeholder: 'App password', 'aria-label': 'App password', autocomplete: 'off' });
+    const error = el('p', { class: 'error', role: 'alert', hidden: true });
+    const submit = el('button', { type: 'submit', class: 'btn primary' }, 'Connect');
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      if (submit.disabled) return;
+      submit.disabled = true;
+      submit.textContent = 'Connecting…';
+      error.hidden = true;
+      const address = draft.email.trim();
+      const r = await act('addAccount', { provider: draft.provider, email: address, password: password.value }).catch(() => ({ error: 'network' }));
+      submit.disabled = false;
+      submit.textContent = 'Connect';
+      if (r.error) { error.textContent = MAIL_ERRORS[r.error]; error.hidden = false; return; }
+      draft.email = '';
+      shown = ''; // Adding the account redrew the page with the old address still in it.
+      render();
+      if (state.widgets.some((w) => w.type === 'mail')) toast(`${address} connected`); else toast(`${address} connected`, 'Add widget', () => add('mail'));
+    };
+    form.replaceChildren(
+      el('h2', {}, 'Add an account'),
+      segmented(Object.entries(MAIL).map(([k, v]) => [k, v.name]), draft.provider, (k) => { draft.provider = k; draw(); }, 'Provider'),
+      el('ol', {}, m.steps.map((s) => el('li', {}, s))),
+      el('button', { type: 'button', class: 'btn', onclick: () => act('passwordHelp', { provider: draft.provider }) }, m.open),
+      email, password, error, submit);
+  }
+  draw();
+  return [
+    el('h1', {}, 'Email'),
+    el('p', { class: 'hint' }, 'Shows your inbox in the Email widget. Rightcast only reads it and never marks anything as read. App passwords are encrypted on this PC and are only sent to Google or Apple.'),
+    state.accounts.length ? el('div', { class: 'panel' }, state.accounts.map((a) => el('div', { class: 'account' }, icon('mail'),
+      el('div', {}, el('b', {}, a.email), el('small', {}, MAIL[a.provider].name)),
+      iconButton('trash', `Remove ${a.email}`, () => act('removeAccount', { id: a.id }))))) : null,
+    form,
+  ].filter(Boolean);
+}
+
 function settingsPage() {
   const s = state.settings;
   const set = (patch) => act('settings', patch);
@@ -103,7 +157,7 @@ function render() {
     el('button', { type: 'button', class: `btn${state.editing ? ' primary' : ''}`, onclick: () => act('edit', { on: !state.editing }) }, icon('move'), state.editing ? 'Done editing' : 'Edit layout'));
 
   // Only rebuild the page when something on it changed.
-  const key = JSON.stringify([page, state.settings, state.dark, state.locale, page === 'layouts' && state.presets, page === 'settings' && [state.autostart, state.hidden]]);
+  const key = JSON.stringify([page, state.settings, state.dark, state.locale, page === 'layouts' && state.presets, page === 'email' && state.accounts, page === 'settings' && [state.autostart, state.hidden]]);
   if (key === shown) return;
   const samePage = shown && JSON.parse(shown)[0] === page;
   const scroll = samePage ? main.scrollTop : 0;
@@ -111,7 +165,7 @@ function render() {
   shown = key;
   previews.forEach((p) => p.destroy());
   previews = [];
-  main.replaceChildren(...{ widgets: galleryPage, layouts: layoutsPage, settings: settingsPage }[page]());
+  main.replaceChildren(...{ widgets: galleryPage, layouts: layoutsPage, email: emailPage, settings: settingsPage }[page]());
   main.scrollTop = scroll;
   if (focus) [...main.querySelectorAll('[aria-label]')].find((n) => n.getAttribute('aria-label') === focus)?.focus();
 }

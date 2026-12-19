@@ -33,6 +33,7 @@ export function cleanOpts(type, opts) {
       text: () => typeof v === 'string',
       datetime: () => typeof v === 'string',
       drive: () => typeof v === 'string',
+      account: () => typeof v === 'string',
       zones: () => Array.isArray(v) && v.every((z) => typeof z === 'string'),
       photos: () => Array.isArray(v) && v.every((z) => typeof z === 'string'),
       apps: () => Array.isArray(v) && v.every((a) => isObj(a) && typeof a.path === 'string' && typeof a.name === 'string'),

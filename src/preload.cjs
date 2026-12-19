@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-const EVENTS = ['state', 'data', 'ghost', 'widgetState', 'page'];
+const EVENTS = ['state', 'data', 'ghost', 'widgetState', 'page', 'ring'];
 
 contextBridge.exposeInMainWorld('rc', {
   act: (name, payload) => ipcRenderer.invoke('act', name, payload),

@@ -235,3 +235,51 @@ export function quote(node, { opts, every }) {
   });
   return {};
 }
+
+// ---- Email ------------------------------------------------------------------
+
+const sampleMail = () => [
+  ['Anna Reed', 'Dinner on Friday?', 12, true], ['Northwind Travel', 'Your booking is confirmed', 95, true], ['Sam', 'Photos from the weekend', 260, false], ['City Library', 'Your book is ready to collect', 1500, false], ['Paper & Co', 'Receipt for your order', 2900, false],
+].map(([from, subject, mins, unread], uid) => ({ uid, from, subject, unread, at: Date.now() - mins * 60e3 }));
+
+export function mail(node, { opts, accounts = [], locale, preview, act }) {
+  node.classList.add('mail');
+  const mine = opts.account === 'all' ? accounts : accounts.filter((a) => a.id === opts.account);
+  if (!mine.length && !preview) {
+    node.append(el('button', { class: 'setup', type: 'button', onclick: () => act('openManager', { page: 'email' }) }, icon('mail'), accounts.length ? 'Account removed. Choose another' : 'Connect your email'));
+    return {};
+  }
+  const count = el('span', { class: 'note' }), list = el('div', { class: 'mail-list' });
+  const time = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }), week = new Intl.DateTimeFormat(locale, { weekday: 'short' }), far = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' });
+  const when = (at) => {
+    if (new Date(at).toDateString() === new Date().toDateString()) return time.format(at);
+    return (Date.now() - at < 6 * 864e5 ? week : far).format(at);
+  };
+  const name = mine.length === 1 ? mine[0].email : 'Inbox';
+  node.append(el('div', { class: 'row' }, el('span', { class: 'label', title: name }, name), el('div', { class: 'alarm-head' }, count, iconButton('reset', 'Check now', () => act('refreshMail')))), list);
+
+  function draw(items, unread) {
+    count.textContent = unread === null ? '' : unread ? `${unread.toLocaleString(locale)} unread` : 'All read';
+    list.replaceChildren(...items.map((m) => el('button', { type: 'button', class: `mail-row${m.unread ? ' unread' : ''}`, title: 'Open in your browser', onclick: () => act('openMail', { account: m.account, uid: m.uid }) },
+      el('span', { class: 'mail-from' }, m.from), el('span', { class: 'note' }, when(m.at)), el('span', { class: 'mail-subject' }, m.subject))));
+  }
+  if (preview) { draw(sampleMail(), 2); return {}; }
+
+  const message = (text, fix) => (fix
+    ? el('button', { type: 'button', class: 'mail-warn', onclick: () => act('openManager', { page: 'email' }) }, text)
+    : el('span', { class: 'mail-warn' }, text));
+  draw([], null);
+  list.append(el('span', { class: 'empty' }, 'Loading…'));
+  return {
+    data: {
+      mail(all) {
+        const got = mine.map((a) => ({ ...a, ...all[a.id] })), ready = got.filter((a) => a.loaded), failed = got.filter((a) => a.error);
+        if (!ready.length && !failed.length) return;
+        const items = ready.flatMap((a) => (opts.show === 'unread' ? a.unreadRecent : a.recent).map((m) => ({ ...m, account: a.id }))).sort((a, b) => b.at - a.at).slice(0, 15);
+        draw(items, ready.length ? ready.reduce((n, a) => n + a.unread, 0) : null);
+        if (ready.length && !items.length) list.append(el('span', { class: 'empty' }, opts.show === 'unread' ? 'Nothing unread' : 'No emails'));
+        for (const a of failed.reverse()) list.prepend(a.error === 'auth' ? message(`Sign in to ${a.email} again`, true) : message(`Could not reach ${a.email}`));
+      },
+    },
+  };
+}

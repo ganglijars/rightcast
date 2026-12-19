@@ -25,7 +25,7 @@ const mine = () => state.widgets.filter((w) => w.displayId === state.me);
 const setRect = (node, r) => Object.assign(node.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
 
 /** Everything that requires building the widget again, as opposed to moving it. */
-const mountKey = (w) => JSON.stringify([w.type, w.opts, w.style, w.accent, state.settings, state.dark, state.locale]);
+const mountKey = (w) => JSON.stringify([w.type, w.opts, w.style, w.accent, state.settings, state.dark, state.locale, w.type === 'mail' && state.accounts]);
 
 function render() {
   if (!state.me) return; // This screen was just unplugged.
@@ -69,7 +69,7 @@ function renderChrome() {
   document.getElementById('undo').disabled = !state.canUndo;
 
   const w = mine().find((v) => v.id === state.selected);
-  const key = w ? JSON.stringify([w, state.settings, state.dark, state.displays.length, data.drives?.drives.map((d) => d.letter)]) : '';
+  const key = w ? JSON.stringify([w, state.settings, state.dark, state.displays.length, state.accounts, data.drives?.drives.map((d) => d.letter)]) : '';
   if (key !== panelKey) {
     // Rebuilding the panel must not interrupt someone typing in it.
     const focus = panel?.contains(document.activeElement) ? document.activeElement : null;

@@ -2,7 +2,7 @@
 
 Modern, minimal desktop widgets for Windows 11.
 
-![A desktop with Rightcast widgets: clock, weather, calendar, system stats, music, to-do list, notes and timer](docs/screenshot.png)
+![A desktop with Rightcast widgets: clock, weather, calendar, system stats, music, alarms, email, to-do list and timer](docs/screenshot.png)
 
 *Demo layout with sample data.*
 
@@ -12,8 +12,10 @@ Modern, minimal desktop widgets for Windows 11.
 - **Change a widget:** right-click it on the desktop.
 - **Arrange:** tray menu > Edit layout. Drag to move, pull the corner dot to resize, Esc when done. Widgets can be dragged between screens. Arrow keys nudge, Delete removes, Ctrl+Z undoes.
 - **Layouts:** save the current desktop under a name and switch from the tray menu.
+- **Alarms:** add the Alarm widget and press +. Pick days to repeat, or none to ring once. The PC has to be on and awake, and Rightcast running.
+- **Email:** open the Email page in the main window and connect Google or iCloud with an app password. Both need two-factor sign-in turned on. Click an email to open it in your browser.
 
-Everything is stored in `%APPDATA%\Rightcast\config.json`.
+Everything is stored in `%APPDATA%\Rightcast`. Email app passwords are encrypted for your Windows account. Rightcast only reads your inbox and never marks or changes anything.
 
 ## Download
 
@@ -39,6 +41,8 @@ To uninstall: turn off "Start with Windows" in Settings, quit from the tray, the
 | `src/shared/catalog.js` | Every widget type with its sizes and options |
 | `src/ui/widgets/` | How each widget looks and behaves |
 | `src/main/sources.js` | Live system data |
+| `src/shared/alarms.js` | When alarms ring |
+| `src/main/mail.js` | Email accounts and reading inboxes |
 | `src/main/model.js` | Adding, moving, undo, layouts |
 | `src/main/native.js` | Direct Windows calls |
 

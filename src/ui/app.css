@@ -116,3 +116,24 @@ h1 { font: 600 24px/1.2 'Segoe UI Variable Display', 'Segoe UI', sans-serif; let
 .toast button { padding: 5px 10px; border-radius: 8px; font-weight: 600; }
 .toast button:hover { background: rgb(128 128 128 / 0.25); }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+
+/* ---- Email accounts ---- */
+.panel .account { display: flex; align-items: center; gap: 12px; }
+.account > div { flex: 1; min-width: 0; }
+.account b { font-weight: 600; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+.account small { color: var(--muted); }
+.account-form { max-width: 560px; display: grid; gap: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin-top: 16px; }
+.account-form h2 { font-size: 15px; font-weight: 600; }
+.account-form ol { padding-left: 18px; display: grid; gap: 5px; color: var(--muted); }
+.account-form .btn { justify-self: start; }
+.account-form .error { color: var(--fg); border-left: 3px solid var(--accent); padding-left: 10px; }
+
+/* ---- Ringing alarm ---- */
+.ringer { position: fixed; inset: 8px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 18px; border-radius: 24px; background: var(--card); color: var(--fg); border: 1px solid var(--line); -webkit-app-region: drag; }
+.ringer-head { display: flex; align-items: center; gap: 8px; max-width: 100%; font-weight: 500; }
+.ringer-head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ringer-head .icon { color: var(--accent); animation: swing 1s ease-in-out infinite; transform-origin: 50% 10%; }
+.ringer-time { font: 300 56px/1 'Segoe UI Variable Display', 'Segoe UI', sans-serif; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+.ringer-foot { display: flex; gap: 8px; width: 100%; -webkit-app-region: no-drag; }
+.ringer-foot .btn { flex: 1; justify-content: center; height: 40px; }
+@keyframes swing { 0%, 100% { transform: rotate(-12deg); } 50% { transform: rotate(12deg); } }

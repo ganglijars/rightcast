@@ -56,6 +56,14 @@ export const CATALOG = {
     ],
   },
   timer: { name: 'Timer', group: 'Time', desc: 'Focus and break timer', w: 224, h: 160, min: [192, 144], sources: [], options: [] },
+  alarm: {
+    name: 'Alarm', group: 'Time', desc: 'Wake-ups and reminders', w: 272, h: 224, min: [224, 192], sources: [],
+    options: [
+      { key: 'sound', label: 'Sound', type: 'select', default: 'chime', choices: [['chime', 'Chime'], ['beep', 'Beep'], ['none', 'Silent']] },
+      { key: 'snooze', label: 'Snooze', type: 'select', default: '5', choices: [['5', '5 min'], ['10', '10 min'], ['15', '15 min']] },
+      { key: 'hours', label: 'Hours', type: 'select', default: 'auto', choices: [['auto', 'Auto'], ['24', '24h'], ['12', '12h']] },
+    ],
+  },
 
   weather: {
     name: 'Weather', group: 'Everyday', desc: 'Now and the next days', w: 288, h: 192, min: [144, 112], sources: ['weather'],
@@ -63,6 +71,13 @@ export const CATALOG = {
       { key: 'city', label: 'City', type: 'city', default: null },
       { key: 'unit', label: 'Units', type: 'select', default: 'c', choices: [['c', '°C'], ['f', '°F']] },
       { key: 'days', label: 'Forecast', type: 'toggle', default: true },
+    ],
+  },
+  mail: {
+    name: 'Email', group: 'Everyday', desc: 'Google and iCloud inbox', w: 320, h: 256, min: [208, 112], sources: ['mail'],
+    options: [
+      { key: 'account', label: 'Account', type: 'account', default: 'all' },
+      { key: 'show', label: 'Show', type: 'select', default: 'all', choices: [['all', 'Latest'], ['unread', 'Unread only']] },
     ],
   },
   media: { name: 'Now playing', group: 'Everyday', desc: 'Music and video controls', w: 336, h: 128, min: [208, 96], sources: ['media'], options: [] },

@@ -1,10 +1,12 @@
 import {
-  BrowserWindow, Menu, Notification, Tray, app, dialog, ipcMain, nativeImage, nativeTheme, net, powerMonitor, protocol, screen, session, shell,
+  BrowserWindow, Menu, Notification, Tray, app, dialog, ipcMain, nativeImage, nativeTheme, net, powerMonitor, protocol, safeStorage, screen, session, shell,
 } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { CATALOG } from '../shared/catalog.js';
+import { advance, nextAt } from '../shared/alarms.js';
+import { CATALOG, defaultOpts } from '../shared/catalog.js';
+import { Mail, PROVIDERS } from './mail.js';
 import { Media } from './media.js';
 import { Model } from './model.js';
 import * as native from './native.js';
@@ -24,10 +26,11 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'rc', privileges: { standard: tr
 
 if (!app.requestSingleInstanceLock()) app.quit(); else app.whenReady().then(start);
 
-let store, model, sources, media, tray, manager = null;
+let store, model, sources, media, mail, tray, manager = null, ringer = null;
 let editing = false, selected = null, hidden = false, quitting = false, paused = false;
 const overlays = new Map(); // display id -> BrowserWindow
-const alarms = new Map(); // timer widget id -> timeout
+const timers = new Map(); // timer widget id -> timeout
+let ringing = [], alarmTimer, ringLimit; // Alarms going off now: [{widget, id, time, label}]
 
 // ---- Displays ---------------------------------------------------------------
 
@@ -160,6 +163,7 @@ function viewState(win) {
     displays: displays(),
     presets: model.data.presets.map((p) => ({ name: p.name, count: p.widgets.length })),
     canUndo: model.canUndo,
+    accounts: mail.list(),
     autostart: autostart(),
     packaged: app.isPackaged,
     version: app.getVersion(),
@@ -200,20 +204,83 @@ const cities = () => {
   return [...seen.values()];
 };
 
-// ---- Timers -----------------------------------------------------------------
+// ---- Timers and alarms ------------------------------------------------------
 
 function updateAlarms() {
-  for (const t of alarms.values()) clearTimeout(t);
-  alarms.clear();
+  for (const t of timers.values()) clearTimeout(t);
+  timers.clear();
   for (const w of model.data.widgets) {
     if (w.type !== 'timer') continue;
     const { endsAt } = model.data.states[w.id] ?? {};
     if (!Number.isFinite(endsAt) || endsAt <= Date.now()) continue;
-    alarms.set(w.id, setTimeout(() => {
-      alarms.delete(w.id);
-      new Notification({ title: 'Timer finished', body: 'Your time is up.', icon: path.join(ASSETS, 'icon.png') }).show();
+    timers.set(w.id, setTimeout(() => {
+      timers.delete(w.id);
+      notify('Timer finished', 'Your time is up.');
     }, Math.min(endsAt - Date.now(), 2 ** 31 - 1)));
   }
+  checkAlarms();
+}
+
+const notify = (title, body) => new Notification({ title, body, icon: path.join(ASSETS, 'icon.png') }).show();
+const missedAlarm = (a) => notify('Missed alarm', [a.time, a.label].filter(Boolean).join(' '));
+
+function setWidgetState(id, state) {
+  model.saveState(id, state);
+  store.save();
+  for (const win of overlays.values()) win.webContents.send('widgetState', id, state);
+}
+
+/** Rings what is due, then waits for the next one. Looks again every 30 s in case the clock changes. */
+function checkAlarms() {
+  clearTimeout(alarmTimer);
+  if (quitting) return;
+  const now = Date.now(), due = [];
+  let next = Infinity;
+  for (const w of model.data.widgets) {
+    if (w.type !== 'alarm') continue;
+    const s = model.data.states[w.id] ?? {};
+    const { alarms, ring, missed, changed } = advance(s.alarms, now);
+    if (changed) setWidgetState(w.id, { ...s, alarms });
+    due.push(...ring.map((a) => ({ widget: w.id, id: a.id, time: a.time, label: a.label })));
+    missed.forEach(missedAlarm);
+    next = Math.min(next, nextAt(alarms) ?? Infinity);
+  }
+  if (due.length) startRinging(due);
+  if (next < Infinity) alarmTimer = setTimeout(checkAlarms, Math.max(1, Math.min(next - now, 30000)));
+}
+
+function ringView() {
+  const w = model.find(ringing.at(-1)?.widget), s = model.data.settings;
+  const { sound, snooze, hours } = { ...defaultOpts('alarm'), ...w?.opts };
+  return { items: ringing, sound, snooze, hours, locale: app.getSystemLocale(), dark: isDark(), settings: { ...s, accent: w?.accent ?? s.accent } };
+}
+
+/** A small window above everything, because the widgets themselves are behind other windows. */
+function startRinging(due) {
+  ringing = [...ringing.filter((r) => !due.some((d) => d.widget === r.widget && d.id === r.id)), ...due];
+  clearTimeout(ringLimit);
+  ringLimit = setTimeout(() => { ringing.forEach(missedAlarm); stopRinging(); }, 10 * 60e3);
+  if (ringer) { ringer.webContents.send('ring', ringView()); return; }
+  const a = screen.getPrimaryDisplay().workArea, width = 380, height = 208;
+  const win = new BrowserWindow({
+    x: Math.round(a.x + (a.width - width) / 2), y: a.y + 32, width, height, show: false, frame: false, transparent: true, hasShadow: false, thickFrame: false,
+    resizable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, title: 'Rightcast alarm',
+    webPreferences: { ...webPreferences, autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false },
+  });
+  ringer = win;
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.loadURL('rc://app/ui/alarm.html');
+  win.once('ready-to-show', () => win.showInactive()); // Never steals what you are typing.
+  win.webContents.on('render-process-gone', () => { if (!win.isDestroyed()) win.destroy(); });
+  win.on('closed', () => { if (ringer === win) { ringer = null; stopRinging(); } });
+}
+
+function stopRinging() {
+  clearTimeout(ringLimit);
+  ringing = [];
+  const win = ringer;
+  ringer = null;
+  if (win && !win.isDestroyed()) win.destroy();
 }
 
 // ---- Windows integration ----------------------------------------------------
@@ -293,6 +360,28 @@ const actions = {
     updateAlarms();
     for (const w of overlays.values()) if (w !== win) w.webContents.send('widgetState', id, state);
   },
+  ringing: () => ringView(),
+  stopAlarm() { stopRinging(); },
+  snoozeAlarm() {
+    for (const r of ringing) {
+      const s = model.data.states[r.widget], minutes = Number(model.find(r.widget)?.opts.snooze ?? 5);
+      if (!s?.alarms?.some((a) => a.id === r.id)) continue; // Deleted while it rang.
+      setWidgetState(r.widget, { ...s, alarms: s.alarms.map((a) => (a.id === r.id ? { ...a, snooze: Date.now() + minutes * 60e3 } : a)) });
+    }
+    stopRinging();
+    checkAlarms();
+  },
+
+  async addAccount(p) {
+    const r = await mail.add(p);
+    if (r.ok) { pushState(); sources.refresh('mail'); }
+    return r;
+  },
+  removeAccount({ id }) { mail.remove(id); pushState(); sources.refresh('mail'); },
+  refreshMail() { mail.expire(); sources.refresh('mail'); },
+  openMail({ account, uid }) { const url = mail.link(account, uid); if (url) shell.openExternal(url); },
+  passwordHelp({ provider }) { if (Object.hasOwn(PROVIDERS, provider)) shell.openExternal(PROVIDERS[provider].help); },
+
   settings(patch) {
     model.settings(patch);
     manager?.setTitleBarOverlay(overlayColors());
@@ -386,6 +475,12 @@ function start() {
     setAutostart(true);
   }
   ensureShortcut();
+  mail = new Mail(app.getPath('userData'), {
+    encrypt: async (text) => (await safeStorage.encryptStringAsync(text)).toString('base64'),
+    async decrypt(secret) {
+      try { return (await safeStorage.decryptStringAsync(Buffer.from(secret, 'base64'))).result; } catch { throw Object.assign(new Error('The saved password cannot be read'), { undecryptable: true }); }
+    },
+  });
 
   protocol.handle('rc', serve);
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, done) => done(false));
@@ -395,7 +490,7 @@ function start() {
   });
   Menu.setApplicationMenu(null);
 
-  sources = new Sources((key, value) => broadcast('data', key, value), { weather: () => weatherSource(cities) });
+  sources = new Sources((key, value) => broadcast('data', key, value), { weather: () => weatherSource(cities), mail: () => mail.source() });
   media = new Media((value) => broadcast('data', 'media', value));
 
   tray = new Tray(nativeImage.createFromPath(path.join(ASSETS, 'tray.png')));
@@ -433,6 +528,7 @@ function start() {
 app.on('window-all-closed', () => { /* Keep running in the tray. */ });
 app.on('before-quit', () => {
   quitting = true;
+  clearTimeout(alarmTimer);
   store?.flush();
   media?.setNeeded(false);
   sources?.setNeeded([]);

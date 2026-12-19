@@ -27,7 +27,7 @@ export function mountWidget(w, state, data, { act, preview = false }) {
   let inst = {};
   try {
     inst = WIDGETS[w.type](body, {
-      id: w.id, opts: w.opts, state: state.states[w.id] ?? {}, locale: state.locale, preview, act, every,
+      id: w.id, opts: w.opts, state: state.states[w.id] ?? {}, accounts: state.accounts, locale: state.locale, preview, act, every,
       save: (v) => { if (!preview) { state.states[w.id] = v; act('saveState', { id: w.id, state: v }); } },
     }) ?? {};
   } catch (e) {

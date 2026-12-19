@@ -46,7 +46,7 @@ function cityField(o, value, set, act) {
 const ZONES = Intl.supportedValuesOf('timeZone');
 
 /** One control per option in the catalog. `set` receives the new value. */
-function control(o, value, set, { act, data }) {
+function control(o, value, set, { act, data, state }) {
   switch (o.type) {
     case 'toggle': return fieldRow(o.label, toggle(value, set, o.label));
     case 'select': return field(o.label, segmented(o.choices, value, set, o.label));
@@ -55,6 +55,12 @@ function control(o, value, set, { act, data }) {
     case 'drive': {
       const letters = new Set([...(data.drives?.drives ?? []).map((d) => d.letter), ...(value === 'all' ? [] : [value])]);
       return field(o.label, segmented([['all', 'All'], ...[...letters].sort().map((l) => [l, l])], value, set, o.label));
+    }
+    case 'account': {
+      const names = [['all', 'All accounts'], ...state.accounts.map((a) => [a.id, a.email])];
+      const pick = el('select', { class: 'input', 'aria-label': o.label, onchange: () => set(pick.value) }, names.map(([k, name]) => el('option', { value: k }, name)));
+      pick.value = names.some(([k]) => k === value) ? value : 'all';
+      return field(o.label, pick, el('button', { type: 'button', class: 'btn', onclick: () => act('openManager', { page: 'email' }) }, state.accounts.length ? 'Manage accounts…' : 'Add an account…'));
     }
     case 'city': return cityField(o, value, set, act);
     case 'zones': {
@@ -86,7 +92,7 @@ export function inspector(w, state, data, act) {
   const size = sizes.find(([, , W, H]) => W === w.w && H === w.h)?.[0];
   return el('aside', { class: 'inspector', 'aria-label': `${c.name} settings` },
     el('header', {}, el('h2', {}, c.name), iconButton('x', 'Close', () => act('select', { id: null }))),
-    c.options.map((o) => control(o, w.opts[o.key], (v) => act('update', { id: w.id, opts: { [o.key]: v } }), { act, data })),
+    c.options.map((o) => control(o, w.opts[o.key], (v) => act('update', { id: w.id, opts: { [o.key]: v } }), { act, data, state })),
     field('Size', segmented(sizes, size, (k) => {
       const [, , W, H] = sizes.find((s) => s[0] === k);
       act('place', { id: w.id, x: w.x, y: w.y, w: W, h: H, displayId: w.displayId });

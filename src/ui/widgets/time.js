@@ -1,3 +1,4 @@
+import { arm, cleanAlarms, nextAt } from '../../shared/alarms.js';
 import { big, el, icon, iconButton, ring, svg } from '../lib.js';
 
 const SECOND = 1000, MINUTE = 60000, DAY = 86400e3;
@@ -181,4 +182,84 @@ export function timer(node, { state, save, every }) {
   }
   every(SECOND, draw);
   return { state(next) { s = { ...s, ...next }; draw(); } };
+}
+
+// ---- Alarm ------------------------------------------------------------------
+
+export const clockFormat = (locale, hours) => new Intl.DateTimeFormat(locale, {
+  hour: 'numeric', minute: '2-digit', ...(hours !== 'auto' && { hourCycle: hours === '24' ? 'h23' : 'h12' }),
+});
+/** "07:30" the way this user writes it. */
+export const clockTime = (fmt, time) => fmt.format(new Date(2000, 0, 2, ...time.split(':').map(Number)));
+
+const until = (ms) => {
+  const mins = Math.max(1, Math.ceil(ms / MINUTE)), d = Math.floor(mins / 1440), h = Math.floor((mins % 1440) / 60), m = mins % 60;
+  return `in ${d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${m} min`}`;
+};
+
+export function alarm(node, { opts, state, locale, preview, save, every }) {
+  let alarms = cleanAlarms(state.alarms), editing = false;
+  if (preview) alarms = [['07:30', [1, 2, 3, 4, 5], 'Wake up', true], ['09:00', [0, 6], 'Weekend', true], ['18:15', [], 'Gym', false]].map(([time, days, label, on], i) => arm({ id: String(i), time, days, label }, on, Date.now()));
+  const fmt = clockFormat(locale, opts.hours), weekday = (style, d) => new Intl.DateTimeFormat(locale, { weekday: style }).format(new Date(2000, 0, 2 + d));
+  const first = firstWeekday(locale) % 7, week = Array.from({ length: 7 }, (_, i) => (first + i) % 7);
+  const next = el('span', { class: 'note' }), list = el('div', { class: 'alarm-list' });
+  const add = iconButton('plus', 'Add alarm', () => edit(null));
+  node.classList.add('alarm');
+
+  const days = (a) => {
+    if (!a.days.length) return a.on && a.at ? (new Date(a.at).toDateString() === new Date().toDateString() ? 'Today' : 'Tomorrow') : 'Once';
+    if (a.days.length === 7) return 'Every day';
+    const key = a.days.join();
+    if (key === '1,2,3,4,5') return 'Weekdays';
+    if (key === '0,6') return 'Weekends';
+    return week.filter((d) => a.days.includes(d)).map((d) => weekday('short', d)).join(' ');
+  };
+  function set(list2) { alarms = cleanAlarms(list2).sort((a, b) => a.time.localeCompare(b.time)); save({ alarms }); draw(); }
+
+  function draw() {
+    if (editing) return;
+    const at = nextAt(alarms);
+    next.textContent = at ? until(at - Date.now()) : '';
+    list.replaceChildren(...(alarms.length ? alarms.map((a) => {
+      const on = a.on || Boolean(a.snooze), time = clockTime(fmt, a.time);
+      const note = [a.label, a.snooze ? `Snoozed until ${fmt.format(a.snooze)}` : days(a)].filter(Boolean).join(', ');
+      return el('div', { class: `alarm-row${on ? '' : ' off'}` },
+        el('button', { type: 'button', class: 'alarm-open', title: 'Change', 'aria-label': `Change ${time}`, onclick: () => edit(a) },
+          el('span', { class: 'alarm-time' }, time), el('span', { class: 'note' }, note)),
+        el('button', { type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(on), 'aria-label': `Alarm ${time}`, onclick: () => set(alarms.map((v) => (v.id === a.id ? arm(v, !on, Date.now()) : v))) }));
+    }) : [el('button', { type: 'button', class: 'setup', onclick: () => edit(null) }, icon('plus'), 'Add an alarm')]));
+    node.replaceChildren(el('div', { class: 'row' }, el('span', { class: 'label' }, 'Alarm'), el('div', { class: 'alarm-head' }, next, add)), list);
+  }
+
+  function edit(a) {
+    editing = true;
+    const picked = new Set(a?.days);
+    const time = el('input', { type: 'time', class: 'alarm-input', required: true, 'aria-label': 'Time' });
+    time.value = a?.time ?? '07:00';
+    const label = el('input', { type: 'text', class: 'alarm-name', placeholder: 'Name', 'aria-label': 'Name', maxlength: '60' });
+    label.value = a?.label ?? '';
+    const close = () => { editing = false; draw(); };
+    const done = () => {
+      if (!time.value) return; // Not a full time yet.
+      editing = false;
+      const rest = alarms.filter((v) => v.id !== a?.id);
+      set([...rest, arm({ id: a?.id ?? crypto.randomUUID(), time: time.value.slice(0, 5), days: [...picked].sort(), label: label.value.trim() }, true, Date.now())]);
+    };
+    node.replaceChildren(el('form', { class: 'alarm-form', onsubmit: (e) => { e.preventDefault(); done(); } },
+      el('div', { class: 'row' }, time, iconButton('x', 'Cancel', close)),
+      el('div', { class: 'alarm-days', role: 'group', 'aria-label': 'Repeat on' }, week.map((d) => {
+        const b = el('button', { type: 'button', title: weekday('long', d), 'aria-label': weekday('long', d), 'aria-pressed': String(picked.has(d)), onclick: () => {
+          if (!picked.delete(d)) picked.add(d);
+          b.setAttribute('aria-pressed', String(picked.has(d)));
+        } }, weekday('narrow', d));
+        return b;
+      })),
+      label,
+      el('div', { class: 'row' },
+        a ? el('button', { type: 'button', class: 'pill', onclick: () => { editing = false; set(alarms.filter((v) => v.id !== a.id)); } }, 'Delete') : el('span', { class: 'note' }, 'No days: rings once'),
+        el('button', { type: 'submit', class: 'pill save' }, 'Save'))));
+  }
+
+  every(MINUTE, draw);
+  return { state(v) { alarms = cleanAlarms(v.alarms); draw(); } };
 }
