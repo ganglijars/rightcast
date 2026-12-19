@@ -2,6 +2,10 @@
 
 Modern, minimal desktop widgets for Windows 11.
 
+![A desktop with Rightcast widgets: clock, weather, calendar, system stats, music, to-do list, notes and timer](docs/screenshot.png)
+
+*Demo layout with sample data.*
+
 ## Use
 
 - **Add widgets:** click the tray icon and pick from the gallery.
